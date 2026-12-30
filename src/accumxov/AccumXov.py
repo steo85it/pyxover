@@ -5,6 +5,8 @@
 # Author: Stefano Bertone
 # Created: 04-Mar-2019
 #
+import glob
+import os
 import re
 import warnings
 # from functools import reduce
@@ -835,10 +837,25 @@ def main(arg):
         amplval = [0]
 
     xov_cmb_lst = []
+    input_xov_files = []
 
     for ds in datasets:
         data_pth, vecopts = prepro(ds)  # "test/"  # 'small_test/' #'1301/' #)
         print(data_pth)
+        input_xov_files.extend(sorted(glob.glob(os.path.join(XovOpt.get("outdir"), ds, 'xov/xov_*.pkl'))))
+
+    run_extra = {
+        "datasets": datasets,
+        "data_sim": data_sim,
+        "ext_iter": ext_iter,
+        "input_xov_files": input_xov_files,
+        "accopt": AccOpt.to_dict(),
+    }
+
+    for ds in datasets:
+        data_pth, vecopts = prepro(ds)  # "test/"  # 'small_test/' #'1301/' #)
+        print(data_pth)
+        run_extra["data_pth"] = data_pth
 
         xov_cmb = load_combine(data_pth, vecopts)
         #
@@ -962,6 +979,7 @@ def main(arg):
                         print("** Passing unconstrained formal errors")
                         std_par = std_par_unconstrained
 
+                    XovOpt.save(program="AccumXov", extra_info=run_extra)
                     return xovi_amat.parNames, std_par, std_par_unconstrained
 
                 else:
@@ -1179,12 +1197,15 @@ def main(arg):
     # TODO not sure wether it can also be saved when just computing residuals
     # if partials:
     if len(ds.split('/')) > 2:
-        xovi_amat.save(('_').join((data_pth + 'Abmat_' + ds.split('/')[0] + '_' +
-                                   ds.split('/')[1]).split('_')[:-1]) + '_' + str(ext_iter + 1) +
-                       '_' + ds.split('/')[2] + '.pkl')
+        abmat_path = ('_').join((data_pth + 'Abmat_' + ds.split('/')[0] + '_' +
+                                 ds.split('/')[1]).split('_')[:-1]) + '_' + str(ext_iter + 1) + \
+                     '_' + ds.split('/')[2] + '.pkl'
     else:
-        xovi_amat.save(
-            (data_pth + 'Abmat_' + ds.split('/')[0] + '_' + ds.split('/')[1] + '_')[:-1] + str(ext_iter + 1) + '.pkl')
+        abmat_path = (data_pth + 'Abmat_' + ds.split('/')[0] + '_' + ds.split('/')[1] + '_')[:-1] + str(ext_iter + 1) + '.pkl'
+    xovi_amat.save(abmat_path)
+
+    run_extra["abmat_path"] = abmat_path
+    XovOpt.save(program="AccumXov", extra_info=run_extra)
 
     # print(xovi_amat.xov.xovers)
 

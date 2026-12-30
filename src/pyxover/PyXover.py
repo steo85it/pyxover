@@ -224,6 +224,16 @@ def main(args_in):
 
    # useful columns for xovers fine search
    xov_useful_columns = ['LON', 'LAT', 'xOvID', 'orbA', 'orbB', 'mla_idA', 'mla_idB']
+
+   run_extra = {
+      "cmb_y_in": cmb_y_in,
+      "indir_in": indir_in,
+      "outdir_in": outdir_in,
+      "misycmb_par": misycmb_par,
+      "iter_in": iter_in,
+      "gtrack_dirs": gtrack_dirs,
+      "xov_outdir": XovOpt.get("outdir") + outdir_in + 'xov/',
+   }
     
    if iter_in == 0 and XovOpt.get("compute_input_xov"):
 
@@ -274,6 +284,9 @@ def main(args_in):
             logging.error("** No gtrack files selected for", misycmb_par[1],
                           "Check path in PyXover:", gtrack_dirs[1])
          exit(1)
+
+      run_extra["input_files_A"] = sorted(allFilesA)
+      run_extra["input_files_B"] = sorted(allFilesB)
 
       # Compute all combinations among available orbits, where first orbit is in allFilesA and second orbit in allFilesB (exclude same tracks cmb)
       # comb=np.array(list(itert.combinations([fil.split('.')[0][-10:] for fil in allFiles], 2))) # this computes comb btw ALL files
@@ -427,11 +440,13 @@ def main(args_in):
             rough_xov_path = XovOpt.get("outdir") + outdir_in + 'xov/tmp/xovin_' + str(misycmb_par[0]) + '_' + str(misycmb_par[1]) + '.pkl.gz'
             # WD: should save only xov_useful_columns? ['R_A', 'R_B', 'dR'] are anyway 0 ...
             rough_xov.to_pickle(rough_xov_path)
+            run_extra["rough_xov_path"] = rough_xov_path
             print(f"Rough xovers saved as {rough_xov_path}")
          else:
             acttracks = np.unique(np.array([x for x in result if x is not None]).flatten())
       else:
          print("### PyXover: no xovers between the available tracks")
+         XovOpt.save(program="PyXover", extra_info=run_extra)
          return
 
       # free-up memory
@@ -458,6 +473,7 @@ def main(args_in):
    endXov3 = time.time()
    print('----- Runtime Xov rough+fine = ' + str(endXov3 - startInit) + ' sec -----' +
          str((endXov3 - startInit) / 60.) + ' min -----')
+   XovOpt.save(program="PyXover", extra_info=run_extra)
    #############################################    # exit()
 
 

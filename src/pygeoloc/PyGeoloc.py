@@ -155,6 +155,18 @@ def main(args):
       d_track_start = d_files[:-1]
       d_track_end = d_files[1:]
 
+   run_extra = {
+      "epo_in": epo_in,
+      "indir_in": indir_in,
+      "outdir_in": outdir_in,
+      "iter_in": iter_in,
+      "data_pth": data_pth,
+      "gtrack_outdir": XovOpt.get("outdir") + outdir_in,
+      "input_files": sorted(allFiles),
+      "spice_meta": f'{XovOpt.get("auxdir")}{XovOpt.get("spice_meta")}' if XovOpt.get("SpInterp") in [0, 2] else "",
+      "spice_spk": XovOpt.get("spice_spk"),
+   }
+
    if XovOpt.get("new_gtrack") > 0:
 
       # Import solution at previous iteration
@@ -262,6 +274,7 @@ def main(args):
          endPrepro = time.time()
          print('----- Runtime Init= ' + str(endPrepro - startPrepro) + ' sec -----' +
                str((endPrepro - startPrepro) / 60.) + ' min -----')
+         XovOpt.save(program="PyGeoloc", extra_info=run_extra)
          exit()
 
    endPrepro = time.time()
@@ -293,6 +306,7 @@ def main(args):
    endGeoloc = time.time()
    print('----- Runtime Geoloc= ' + str(endGeoloc - startGeoloc) + ' sec -----' +
          str((endGeoloc - startGeoloc) / 60.) + ' min -----')
+   XovOpt.save(program="PyGeoloc", extra_info=run_extra)
 
 
 ##############################################
