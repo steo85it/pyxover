@@ -654,6 +654,22 @@ def main(args):  # dirnam_in = 'tst', ampl_in=35,res_in=0):
    else:
       _ = [sim_track(arg) for arg in args]  # seq
 
+   sim_files = sorted(glob.glob(os.path.join(outdir_, f'{XovOpt.get("instrument")}SIMRDR*.TAB')))
+   XovOpt.save(
+      program="PyAltSim",
+      extra_info={
+         "sim_outdir": outdir_,
+         "epos_in": epos_in,
+         "ampl_in": ampl_in,
+         "res_in": res_in,
+         "d_first": str(d_first),
+         "d_last": str(d_last),
+         "spice_meta": f'{XovOpt.get("auxdir")}{XovOpt.get("spice_meta")}' if XovOpt.get("instrument") != "LOLA" else "",
+         "spice_spk": XovOpt.get("spice_spk"),
+         "output_files": sim_files,
+      },
+   )
+
 
 ##############################################
 if __name__ == '__main__':

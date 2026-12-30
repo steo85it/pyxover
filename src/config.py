@@ -1,6 +1,12 @@
 # Options configuration for pyxover applications
+import datetime as dt
+import json
 import multiprocessing as mp
+import os
+import pickle
+
 import numpy as np
+import pandas as pd
 from xovutil.units import deg2as
 
 class XovOpt:
@@ -135,6 +141,68 @@ class XovOpt:
     }
     __setters = list(__conf.keys())
 
+    __descriptions = {
+        "debug": "Enable verbose debug output and extra diagnostic columns",
+        "local": "Run locally (e.g., interactive progress bars vs cluster/SLURM)",
+        "parallel": "Enable multiprocessing parallel execution",
+        "partials": "Compute and use partial derivatives with respect to solve-for parameters",
+        "unittest": "Enable unit-test mode (limits simulated time span in PyAltSim)",
+        "body": "Target planetary body name (must match vecopts['PLANETNAME'])",
+        "instrument": "Laser altimeter instrument name (e.g., MLA, BELA, CALA, LOLA, pawstel)",
+        "selected_hemisphere": "Hemisphere filter for observation selection ('N' or 'S')",
+        "basedir": "Base directory for raw, out, aux, and tmp subdirectories",
+        "rawdir": "Directory containing raw or simulated altimetry RDR files",
+        "outdir": "Directory where processed outputs and option logs are written",
+        "auxdir": "Directory containing auxiliary files (SPICE kernels, DEMs)",
+        "tmpdir": "Directory for temporary intermediate files",
+        "inpdir": "Input path prefix (used in LOLA workflows)",
+        "spauxdir": "Subdirectory under auxdir for pre-interpolated SPICE auxiliary files",
+        "n_proc": "Number of CPU processes to use in parallel sections",
+        "import_proj": "Import previously projected ground-track data instead of recomputing",
+        "import_abmat": "Tuple (enabled, path_glob) to import an existing Abmat solution",
+        "expopt": "Experiment identifier string",
+        "resopt": "Topography/simulation resolution parameter",
+        "amplopt": "Topography/simulation amplitude parameter",
+        "parOrb": "A priori uncertainties/scales for orbital parameters (dA, dC, dR, etc.)",
+        "parGlo": "A priori uncertainties/scales for global geodetic parameters (dRA, dDEC, dPM, dL, dh2)",
+        "par_constr": "A priori parameter constraints for least-squares inversion",
+        "mean_constr": "Mean orbital constraint weights across tracks",
+        "cloop_sim": "Enable closed-loop simulation mode with synthetic perturbations",
+        "pert_cloop_orb": "Closed-loop orbital parameter perturbations",
+        "pert_cloop_glo": "Closed-loop global parameter perturbations",
+        "pert_cloop": "Combined closed-loop perturbations ({'orb': ..., 'glo': ...})",
+        "pert_tracks": "List of track IDs to perturb individually",
+        "sol4_orb": "List of orbit IDs to solve for",
+        "sol4_orbpar": "List of orbital parameters to solve for (e.g., ['dA', 'dC', 'dR'])",
+        "sol4_glo": "List of global geodetic parameters to solve for",
+        "OrbRep": "Orbital correction representation ('cnt', 'lin', 'quad', 'per')",
+        "SpInterp": "SPICE mode (0: direct SPICE, 1: use interpolation, 2: create interpolation, 3: preload only)",
+        "spice_meta": "SPICE metakernel filename inside auxdir",
+        "spice_spk": "List of additional SPICE kernel paths to load",
+        "new_gtrack": "Ground-track creation mode (0: no, 1: if absent, 2: create and replace)",
+        "new_xov": "Crossover creation mode (0: no, 1: if absent, 2: create and replace)",
+        "weekly_sets": "Group PyXover datasets into weekly sets",
+        "monthly_sets": "Group PyXover datasets into monthly (vs yearly) sets",
+        "multi_xov": "Analyze multi-crossover pairs",
+        "full_covar": "Compute full covariance matrix",
+        "roughn_map": "Enable roughness map computation",
+        "new_algo": "Use fine crossover search algorithm (xov_prc_iters_run)",
+        "compute_input_xov": "Compute rough input crossovers at iteration 0",
+        "msrm_sampl": "Measurement downsampling step for rough crossover search (even int)",
+        "n_interp": "Number of altimetry points around crossovers for fine interpolation",
+        "sim_altdata": "PyAltSim simulation mode (0/False: off, 1: use, 2/True: create)",
+        "new_illumNG": "Recompute a priori ground illumination/epoch predictions",
+        "new_sim": "Simulation SPICE interpolation mode (0: no, 1: use, 2: create)",
+        "apply_topo": "Apply large-scale topography DEM in simulation",
+        "small_scale_topo": "Apply simulated small-scale fractal topography",
+        "range_noise": "Enable synthetic range noise in simulation",
+        "range_noise_mean_std": "Synthetic range noise [mean, std] in meters",
+        "local_dem": "Use local DEM (LOLA)",
+        "max_range_altitude": "Maximum range altitude cutoff in km",
+        "sampling_rate": "Laser altimeter sampling rate in Hz",
+        "vecopts": "Dictionary of SPICE spacecraft, body, frame, and instrument identifiers",
+    }
+
     @staticmethod
     def check_consistency():
 
@@ -182,6 +250,95 @@ class XovOpt:
     def clone(opts):
         # print("- Updating XovOpt")
         XovOpt.__conf = opts.copy()
+
+    @staticmethod
+    def to_dataframe(extra_info=None, include_descriptions=True):
+        """Convert current XovOpt settings (and optional run metadata/paths) to a pandas DataFrame."""
+        rows = []
+        for key, value in XovOpt.__conf.items():
+            row = {"option": key, "value": value}
+            if include_descriptions:
+                row["description"] = XovOpt.__descriptions.get(key, "")
+            rows.append(row)
+
+        if extra_info:
+            for key, value in extra_info.items():
+                row = {"option": f"run.{key}", "value": value}
+                if include_descriptions:
+                    row["description"] = "Run metadata / file path"
+                rows.append(row)
+
+        return pd.DataFrame(rows)
+
+    @staticmethod
+    def save(filnam=None, program=None, extra_info=None, timestamp=True):
+        """Save current XovOpt configuration and optional run paths/metadata to disk.
+
+        Supports CSV/text (via pandas DataFrame), JSON (.json), and pickle (.pkl).
+        When ``filnam`` is omitted, writes a dedicated timestamped CSV file inside
+        ``XovOpt.get("outdir")``. Returns the written file path.
+        """
+        if filnam is None:
+            outdir = XovOpt.__conf.get("outdir") or "out/"
+            os.makedirs(outdir, exist_ok=True)
+            parts = ["xovopt"]
+            if program:
+                parts.append(str(program))
+            if timestamp:
+                parts.append(dt.datetime.now().strftime("%Y%m%d_%H%M%S"))
+            base = "_".join(parts)
+            filnam = os.path.join(outdir, f"{base}.csv")
+            if timestamp and os.path.exists(filnam):
+                idx = 1
+                while os.path.exists(os.path.join(outdir, f"{base}_{idx}.csv")):
+                    idx += 1
+                filnam = os.path.join(outdir, f"{base}_{idx}.csv")
+        else:
+            parent = os.path.dirname(filnam)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+
+        run_meta = {"timestamp": dt.datetime.now().isoformat(timespec="seconds")}
+        if program:
+            run_meta["program"] = program
+        if extra_info:
+            run_meta.update(extra_info)
+
+        ext = os.path.splitext(filnam)[1].lower()
+        if ext == ".json":
+            payload = {
+                "metadata": run_meta,
+                "options": XovOpt.__conf,
+                "descriptions": {
+                    k: XovOpt.__descriptions.get(k, "") for k in XovOpt.__conf
+                },
+            }
+            with open(filnam, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2, default=str)
+        elif ext == ".pkl":
+            payload = {
+                "metadata": run_meta,
+                "options": XovOpt.__conf.copy(),
+                "dataframe": XovOpt.to_dataframe(extra_info=run_meta),
+            }
+            with open(filnam, "wb") as fh:
+                pickle.dump(payload, fh, protocol=-1)
+        else:
+            df = XovOpt.to_dataframe(extra_info=run_meta)
+            df.to_csv(filnam, index=False)
+
+        print(f"### XovOpt saved to {filnam}.")
+        return filnam
+
+    @staticmethod
+    def dump(filnam=None, program=None, extra_info=None, timestamp=True):
+        """Alias for ``XovOpt.save``."""
+        return XovOpt.save(
+            filnam=filnam,
+            program=program,
+            extra_info=extra_info,
+            timestamp=timestamp,
+        )
 
 # example, suppose importing
 # from config import Options

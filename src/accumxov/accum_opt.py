@@ -67,3 +67,7 @@ class AccOpt:
          print(f"### AccOpt.{name} updated to {value}.")
       else:
          raise NameError("Name not accepted in AccOpt.set() method")
+
+   @staticmethod
+   def to_dict():
+      return AccOpt.__conf
